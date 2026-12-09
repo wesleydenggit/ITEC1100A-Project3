@@ -1,0 +1,594 @@
+<!DOCTYPE html>
+<html>
+<head>
+  <meta charset="UTF-8">
+  <title>Halloween Escape Room</title>
+
+  <!-- Fonts -->
+  <link rel="preconnect" href="https://fonts.googleapis.com">
+  <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
+  <link href="https://fonts.googleapis.com/css2?family=Emilys+Candy&family=Fraunces&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="style.css">
+</head>
+
+<body class="game-page" onload="Init()">
+
+  <h1>Halloween Escape Room</h1>
+  <canvas id="myCanvas" width="800" height="600">
+    Sorry, your browser does not support canvas.
+  </canvas>
+
+  <p>Arrow keys: Move &emsp;&emsp; F: Interact</p>
+  <p>Reload the page if you want to replay!</p>
+
+  <footer class="footer">
+    <h3>Credits</h3>
+    <p>Game design & code: Wesley Deng</p>
+    <p>Art & backgrounds: Maria Yanni</p>
+    <p>Music: Maria Yanni | Intro & Outro: Maria Yanni</p>
+    <p>Fonts: Emilys Candy & Fraunces from Google Fonts</p>
+    <p><a href="Intructions.html">Back to the instructions</a></p>
+    <p class="copyright">&copy; 2026 Halloween Escape Room. Made for ITEC1100A.</p>
+  </footer>
+
+  <video id="introVideo" src="assets/videos/intro.mp4" playsinline preload="auto"></video>
+  <video id="outroVideo" src="assets/videos/outro.mp4" playsinline preload="auto"></video>
+
+  
+  <script>
+    var canvas;
+    var ctx;
+
+    // which part of the game we are in:
+    // gameState can switch from "intro" to "introVideo", "explore", "puzzle" or "outro"
+    var gameState = "intro";
+
+    // background images
+    var bg;
+
+    var introVideo;
+    var outroVideo;
+
+    var music;
+
+    // player
+    var img;
+    var x = 370;
+    var y = 270;
+    var step = 15;
+    var facingRight = false;
+
+    // the spots of the interactable tables on the canvas
+    var puzzleZone = [
+      { x: 313, y: 19,  w: 165, h: 80,  done: false },
+      { x: 20,  y: 220, w: 95,  h: 161, done: false }
+    ];
+
+    var nearPuzzleZone = -1;      // index of the zone the player is touching (-1 = none)
+    var currentPuzzle = -1;       // index of the puzzle that is open (-1 = none)
+
+    // the door on the right wall
+    var door = { x: 727, y: 208, w: 73, h: 193 };
+    var nearDoor = false;   // player touching door flag
+
+    // the two backpack slots at the bottom right of the background
+    var backpackSlots = [
+      { x: 606, y: 536, size: 37 },
+      { x: 665, y: 536, size: 37 }
+    ];
+    var backpackItems = [];   // the pictures for the two items that go in the slots
+
+    // puzzle panel: a 500x500 square centered on the canvas
+    var panelSize = 500;
+    var panelX = (800 - panelSize) / 2; 
+    var panelY = (600 - panelSize) / 2; 
+
+    // maze grid: 6 columns x 5 rows, centered inside the panel
+    var gridCols = 6;
+    var gridRows = 5;
+    var cellSize = 70;
+    var gridX = panelX + (panelSize - gridCols * cellSize) / 2;
+    var gridY = panelY + (panelSize - gridRows * cellSize) / 2;
+
+    // puzzle format c = column, r = row 
+    // walls = nodes that can never be touched
+    var puzzles = [
+      {
+        // puzzle 1
+        //   S . . X . .
+        //   . X . . . X
+        //   . . . X . .
+        //   X . . . . .
+        //   . . X . X E
+        start: { c: 0, r: 0 },
+        exit:  { c: 5, r: 4 },
+        walls: [ { c: 3, r: 0 }, { c: 1, r: 1 }, { c: 5, r: 1 }, { c: 3, r: 2 },
+                 { c: 0, r: 3 }, { c: 2, r: 4 }, { c: 4, r: 4 } ]
+      },
+      {
+        // puzzle 2
+        //   S . . . . .
+        //   . X X . X X
+        //   . . X . X E
+        //   X . . . X .
+        //   . . X . . .
+        start: { c: 0, r: 0 },
+        exit:  { c: 5, r: 2 },
+        walls: [ { c: 1, r: 1 }, { c: 2, r: 1 }, { c: 4, r: 1 }, { c: 5, r: 1 },
+                 { c: 2, r: 2 }, { c: 4, r: 2 },
+                 { c: 0, r: 3 }, { c: 4, r: 3 },
+                 { c: 2, r: 4 } ]
+      }
+    ];
+
+    var path = []; // every node the player has visited, in order
+    var puzzleSolved = false;
+
+    // ===============
+    // SETUP AND LOOP
+    // ===============
+    function Init()
+    {
+      canvas = document.getElementById("myCanvas");
+      ctx = canvas.getContext("2d");
+
+      bg = new Image();
+      bg.src = "assets/images/background.png";
+
+      introVideo = document.getElementById("introVideo");
+      introVideo.volume = 0.2;
+      introVideo.onended = function() { StartExploring(); };
+
+      outroVideo = document.getElementById("outroVideo");
+      outroVideo.volume = 0.2;
+
+      music = new Audio("assets/audio/song.wav");
+      music.loop = true;
+      music.volume = 0.5;   
+
+      backpackItems[0] = new Image();
+      backpackItems[0].src = "assets/images/backpack1.png";
+
+      backpackItems[1] = new Image();
+      backpackItems[1].src = "assets/images/backpack2.png";
+
+      img = new Image();
+      img.src = "assets/images/player.png";
+
+      window.addEventListener("keydown", KeyDown);
+      requestAnimationFrame(MainLoop); // used instead of SetInterval to play the videos directly on canvas
+    }
+
+
+    function MainLoop()
+    {
+      Update();
+      Draw();
+      requestAnimationFrame(MainLoop);
+    }
+
+    function Update()
+    {
+      if (gameState == "explore")
+      {
+        // is the player touching any table that is not finished?
+        nearPuzzleZone = -1;
+        for (var i = 0; i < puzzleZone.length; i++)
+        {
+          if (!puzzleZone[i].done && overlapRect(puzzleZone[i])) { nearPuzzleZone = i; }
+        }
+
+        // is the player touching the door?
+        nearDoor = overlapRect(door);
+      }
+    }
+
+    // overlapRect: checks if player's hitbox overlaps another rectangle
+    function overlapRect(z)
+    {
+      return x < z.x + z.w && x + img.width > z.x &&
+             y < z.y + z.h && y + img.height > z.y;
+    }
+
+    // HasBothItems: both puzzles have been completed
+    function HasBothItems()
+    {
+      return puzzleZone[0].done && puzzleZone[1].done;
+    }
+
+    // StartExploring: leave the intro, go to the room and start the music
+    function StartExploring()
+    {
+      gameState = "explore";
+      music.play();
+    }
+
+    // ========
+    // DRAWING
+    // ========
+
+    // Draw: draws backgrounds/videos/puzzles
+    function Draw()
+    {
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+
+      if (gameState == "intro")
+      {
+        DrawIntroPrompt();
+      }
+      else if (gameState == "introVideo") { DrawVideo(introVideo, "intro.mp4"); }
+      else if (gameState == "outro")      { DrawVideo(outroVideo, "outro.mp4"); }
+      else
+      {
+        // the explore screen is always drawn since it stays behind the puzzle panel
+        DrawExplore();
+
+        // the puzzle panel is drawn on top of the background
+        if (gameState == "puzzle") { DrawPuzzle(); }
+      }
+    }
+
+    // DrawIntroPrompt: the screen shown before the intro video starts
+    function DrawIntroPrompt()
+    {
+      ctx.fillStyle = "black";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      ctx.fillStyle = "white";
+      ctx.font = "36px 'Emilys Candy', cursive";
+      ctx.letterSpacing = "2px";   // a bit more space between letters
+      ctx.textAlign = "center";
+      ctx.fillText("Press F to start the game", canvas.width / 2, canvas.height / 2);
+      ctx.textAlign = "left";
+      ctx.letterSpacing = "0px";
+    }
+
+
+    // DrawVideo: copies the video's current frame onto the canvas,
+    // or shows a message if the video is loading or could not be played
+    function DrawVideo(video, name)
+    {
+      // readyState 2 or more means the video has at least a frame to show
+      if (video.readyState >= 2)
+      {
+        // when a video finishes it stays on its last frame
+        ctx.drawImage(video, 0, 0, canvas.width, canvas.height);
+        return;
+      }
+
+      ctx.fillStyle = "black";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+      ctx.fillStyle = "white";
+      ctx.font = "20px 'Fraunces', serif";
+      ctx.textAlign = "center";
+      if (video.error)
+      {
+        ctx.fillText("Could not play " + name, canvas.width / 2, 280);
+        if (gameState == "introVideo")
+        {
+          ctx.fillText("Press F to continue", canvas.width / 2, 350);
+        }
+      }
+      else
+      {
+        ctx.fillText("Loading " + name + "...", canvas.width / 2, canvas.height / 2);
+      }
+      ctx.textAlign = "left";
+    }
+
+    // DrawExplore: draws the exploration background
+    function DrawExplore()
+    {
+      ctx.drawImage(bg, 0, 0, canvas.width, canvas.height);
+
+      // Shades tables that are finished if the puzzle is complete
+      ctx.fillStyle = "rgba(90, 90, 90, 0.55)";
+      for (var i = 0; i < puzzleZone.length; i++)
+      {
+        if (puzzleZone[i].done)
+        {
+          ctx.fillRect(puzzleZone[i].x, puzzleZone[i].y, puzzleZone[i].w, puzzleZone[i].h);
+        }
+      }
+
+      // flips the player sprite if facing right
+      if (facingRight)
+      {
+        ctx.save();
+        ctx.translate(x + img.width, y);
+        ctx.scale(-1, 1);
+        ctx.drawImage(img, 0, 0);
+        ctx.restore();
+      }
+      else
+      {
+        ctx.drawImage(img, x, y);
+      }
+
+      // the backpack: an item shows up in its slot once its puzzle is done
+      for (var s = 0; s < backpackSlots.length; s++)
+      {
+        if (puzzleZone[s].done)
+        {
+          ctx.drawImage(backpackItems[s], backpackSlots[s].x, backpackSlots[s].y, backpackSlots[s].size, backpackSlots[s].size);
+        }
+      }
+
+      // prompts when touching a table or the door
+      if (gameState == "explore")
+      {
+        if (nearPuzzleZone != -1)
+        {
+          DrawPrompt("Press F to interact");
+        }
+        else if (nearDoor && HasBothItems())
+        {
+          DrawPrompt("Press F to leave");
+        }
+        else if (nearDoor)
+        {
+          DrawPrompt("I can't leave yet. Both items are needed.");
+        }
+      }
+    }
+
+    // DrawPrompt: draws prompts for if player is hovering over an interactable element
+    function DrawPrompt(text)
+    {
+      var padding = 12;
+      var fontSize = 20;
+
+      ctx.font = fontSize + "px 'Fraunces', serif";
+      var textWidth = ctx.measureText(text).width;
+      var boxX = canvas.width / 2 - textWidth / 2 - padding;
+      var boxY = 300 - fontSize - padding / 2;
+
+      ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
+      ctx.fillRect(boxX, boxY, textWidth + padding * 2, fontSize + padding * 1.5);
+
+      ctx.fillStyle = "white";
+      ctx.textAlign = "center";
+      ctx.fillText(text, canvas.width / 2, 300);
+      ctx.textAlign = "left";
+    }
+
+    // DrawPuzzle: the puzzle panel, drawn on top of the explore screen
+    function DrawPuzzle()
+    {
+      // simulates a dimming effect
+      ctx.fillStyle = "rgba(0, 0, 0, 0.6)";
+      ctx.fillRect(0, 0, canvas.width, canvas.height);
+
+      // the 500x500 panel that holds the puzzle
+      ctx.fillStyle = "#222222";
+      ctx.fillRect(panelX, panelY, panelSize, panelSize);
+      ctx.strokeStyle = "white";
+      ctx.lineWidth = 3;
+      ctx.strokeRect(panelX, panelY, panelSize, panelSize);
+
+      DrawMaze();
+    }
+
+    // DrawMaze: draws the grid, the walls, the exit, the trail and the player
+    function DrawMaze()
+    {
+      var p = puzzles[currentPuzzle];
+
+      ctx.textAlign = "center";
+
+      // title
+      ctx.fillStyle = "white";
+      ctx.font = "28px 'Emilys Candy', cursive";
+      ctx.letterSpacing = "2px";   
+      ctx.fillText("Puzzle " + (currentPuzzle + 1), panelX + panelSize / 2, panelY + 45);
+      ctx.letterSpacing = "0px";
+
+      // populates the grid tiles and walls
+      for (var r = 0; r < gridRows; r++)
+      {
+        for (var c = 0; c < gridCols; c++)
+        {
+          if (IsWall(c, r)) { ctx.fillStyle = "#42071d"; }
+          else              { ctx.fillStyle = "#3a3a4a"; }
+          ctx.fillRect(gridX + c * cellSize + 3, gridY + r * cellSize + 3,
+                       cellSize - 6, cellSize - 6);
+        }
+      }
+
+      // exit square
+      ctx.strokeStyle = "#00e676";
+      ctx.lineWidth = 5;
+      ctx.strokeRect(gridX + p.exit.c * cellSize + 12, gridY + p.exit.r * cellSize + 12,
+                     cellSize - 24, cellSize - 24);
+
+      // the trail the player leaves behind
+      ctx.strokeStyle = "#e084cb";
+      ctx.lineWidth = 12;
+      ctx.lineCap = "round";
+      ctx.lineJoin = "round";
+      ctx.beginPath();
+      for (var i = 0; i < path.length; i++)
+      {
+        var px = CellCenterX(path[i].c);
+        var py = CellCenterY(path[i].r);
+        if (i == 0) { ctx.moveTo(px, py); }
+        else        { ctx.lineTo(px, py); }
+      }
+      ctx.stroke();
+
+      // the player: a pink square
+      var head = path[path.length - 1];
+      ctx.fillStyle = "#e084cb";
+      ctx.fillRect(CellCenterX(head.c) - 15, CellCenterY(head.r) - 15, 30, 30);
+
+      // bottom text
+      ctx.font = "18px 'Fraunces', serif";
+      if (puzzleSolved)
+      {
+        ctx.fillStyle = "#00e676";
+        ctx.fillText("Solved! Press F to continue", panelX + panelSize / 2, panelY + 465);
+      }
+      else
+      {
+        ctx.fillStyle = "white";
+        ctx.fillText("Arrows: move    R: restart    Esc: close",
+                     panelX + panelSize / 2, panelY + 465);
+      }
+
+      ctx.textAlign = "left";
+    }
+
+    // ======================================================
+    // PUZZLE LOGIC AND HELPERS
+    // ======================================================
+
+    // StartPuzzle: set up (or restart) a puzzle
+    function StartPuzzle(n)
+    {
+      path = [ puzzles[n].start ];
+      puzzleSolved = false;
+    }
+
+    // MovePuzzle: try to move the player one cell
+    // changeColumn = how many columns to move, changeRow = how many rows to move
+    function MovePuzzle(changeColumn, changeRow)
+    {
+      var currentPosition = path[path.length - 1];
+      var nextColumn = currentPosition.c + changeColumn;
+      var nextRow = currentPosition.r + changeRow;
+
+      // stay inside the grid
+      if (nextColumn < 0 || nextColumn >= gridCols || nextRow < 0 || nextRow >= gridRows) { return; }
+
+      // can't touch a wall
+      if (IsWall(nextColumn, nextRow)) { return; }
+
+      // can't visit a cell twice
+      if (InPath(nextColumn, nextRow) != -1) { return; }
+
+      path.push({ c: nextColumn, r: nextRow });
+
+      // checks if the exit is reached
+      var exit = puzzles[currentPuzzle].exit;
+      if (nextColumn == exit.c && nextRow == exit.r) { puzzleSolved = true; }
+    }
+
+    // InPath: helper function to check if this cell in the path, returns its position in the path, or -1
+    function InPath(c, r)
+    {
+      for (var i = 0; i < path.length; i++)
+      {
+        if (path[i].c == c && path[i].r == r) { return i; }
+      }
+      return -1;
+    }
+
+    // IsWall: helper function to check if this cell is a wall
+    function IsWall(c, r)
+    {
+      var w = puzzles[currentPuzzle].walls;
+      for (var i = 0; i < w.length; i++)
+      {
+        if (w[i].c == c && w[i].r == r) { return true; }
+      }
+      return false;
+    }
+
+    // CellCenterX and CellCenterY: helper functions to calculate the pixel center of a grid cell
+    function CellCenterX(c) { return gridX + c * cellSize + cellSize / 2; }
+    function CellCenterY(r) { return gridY + r * cellSize + cellSize / 2; }
+
+    // ======================================================
+    // INPUT
+    // ======================================================
+
+    // KeyDown: sends the key to whichever part of the game is active
+    function KeyDown(event)
+    {
+      // stop the arrow keys from also scrolling the web page
+      if (event.key == "ArrowUp" || event.key == "ArrowDown" ||
+          event.key == "ArrowLeft" || event.key == "ArrowRight")
+      {
+        event.preventDefault();
+      }
+
+      if (gameState == "intro") { IntroControls(event); }
+      else if (gameState == "introVideo") { IntroVideoControls(event); }
+      else if (gameState == "explore") { ExploreControls(event); }
+      else if (gameState == "puzzle") { PuzzleControls(event); }
+    }
+
+    // IntroControls: F plays the intro video (it switches to the room when it ends)
+    function IntroControls(event)
+    {
+      if (event.key == "f")
+      {
+        gameState = "introVideo";
+        introVideo.play();
+      }
+    }
+
+    // IntroVideoControls: keys are ignored while the video plays,
+    // except F to carry on if the video could not be played
+    function IntroVideoControls(event)
+    {
+      if (event.key == "f" && introVideo.error) { StartExploring(); }
+    }
+
+    // ExploreControls: arrows move the player, F interacts
+    function ExploreControls(event)
+    {
+      if (event.key == "ArrowRight") { x = x + step; facingRight = true; }
+      if (event.key == "ArrowLeft")  { x = x - step; facingRight = false; }
+      if (event.key == "ArrowDown")  { y = y + step; }
+      if (event.key == "ArrowUp")    { y = y - step; }
+
+      // keep the player inside the canvas
+      if (x < 0) { x = 0; }
+      if (y < 0) { y = 0; }
+      if (x + img.width > canvas.width)   { x = canvas.width - img.width; }
+      if (y + img.height > canvas.height) { y = canvas.height - img.height; }
+
+      // F to open the puzzle for the table we are touching
+      if (event.key == "f" && nearPuzzleZone != -1)
+      {
+        currentPuzzle = nearPuzzleZone;
+        StartPuzzle(currentPuzzle);
+        gameState = "puzzle";
+      }
+      // F at the door with both items: play the outro video
+      else if (event.key == "f" && nearDoor && HasBothItems())
+      {
+        gameState = "outro";
+        music.pause();
+        outroVideo.play();
+      }
+    }
+
+    // PuzzleControls: only runs while a puzzle is open
+    function PuzzleControls(event)
+    {
+      if (event.key == "Escape") { gameState = "explore"; return; }
+
+      // F finishes the puzzle and returns to exploring
+      if (puzzleSolved)
+      {
+        if (event.key == "f")
+        {
+          puzzleZone[currentPuzzle].done = true;
+          gameState = "explore";
+        }
+        return;
+      }
+
+      if (event.key == "r") { StartPuzzle(currentPuzzle); }
+
+      if (event.key == "ArrowUp")    { MovePuzzle(0, -1); }
+      if (event.key == "ArrowDown")  { MovePuzzle(0, 1); }
+      if (event.key == "ArrowLeft")  { MovePuzzle(-1, 0); }
+      if (event.key == "ArrowRight") { MovePuzzle(1, 0); }
+    }
+  </script>
+
+</body>
+</html>

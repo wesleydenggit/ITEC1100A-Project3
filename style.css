@@ -1,0 +1,140 @@
+
+body
+{
+  font-family: "Fraunces", serif;
+  background-color: #42071d;
+  color: #f4ecff;
+}
+
+h1, h2
+{
+  font-family: "Emilys Candy", cursive;
+  letter-spacing: 2px;
+  text-align: center;
+}
+
+
+.footer
+{
+  background-color: rgba(0, 0, 0, 0.35);
+  border-radius: 10px;
+  padding: 16px 24px;
+  text-align: center;
+  font-size: 14px;
+}
+
+.footer h3
+{
+  font-family: "Emilys Candy", cursive;
+  letter-spacing: 2px;
+  font-size: 22px;
+  margin: 0 0 8px 0;
+}
+
+.footer p { margin: 4px 0; }
+.footer a { color: #e084cb; }
+.footer .copyright { margin-top: 12px; opacity: 0.7; }
+
+
+.instructions-page
+{
+  margin: 0;
+  padding: 30px 16px;
+}
+
+.instructions-page .content
+{
+  max-width: 700px;
+  margin: 0 auto;
+}
+
+.instructions-page h1 { font-size: 48px; margin-bottom: 10px; }
+.instructions-page h2 { font-size: 28px; margin-top: 40px; }
+
+.instructions-page .intro
+{
+  text-align: center;
+  font-size: 18px;
+}
+
+
+.instructions-page .box
+{
+  background-color: rgba(0, 0, 0, 0.35);
+  border-radius: 10px;
+  padding: 16px 24px;
+  line-height: 1.6;
+}
+
+
+.instructions-page .screenshot
+{
+  display: block;
+  margin: 12px auto;
+  max-width: 100%;
+  border-radius: 6px;
+}
+
+
+.instructions-page .demo-video
+{
+  display: block;
+  width: 100%;
+  border-radius: 6px;
+}
+
+.instructions-page .footer
+{
+  margin-top: 50px;
+}
+
+.instructions-page .button-area
+{
+  text-align: center;
+  margin-top: 50px;
+}
+
+.instructions-page .play-button
+{
+  display: inline-block;
+  font-family: "Emilys Candy", cursive;
+  letter-spacing: 2px;
+  font-size: 28px;
+  background-color: #f4ecff;
+  color: #42071d;
+  text-decoration: none;
+  padding: 12px 48px;
+  border-radius: 12px;
+  border: 3px solid #000000;
+}
+
+.instructions-page .play-button:hover
+{
+  background-color: #ffffff;
+  transform: scale(1.05);
+}
+
+
+.game-page p { text-align: center; }
+
+
+.game-page #myCanvas
+{
+  display: block;
+  margin: 0 auto;
+  border: 2px solid #ffffff;
+  background-color: #42071d;
+}
+
+.game-page #introVideo,
+.game-page #outroVideo
+{
+  display: none;
+}
+
+.game-page .footer
+{
+  max-width: 800px;
+  margin: 40px auto 20px auto;
+  box-sizing: border-box;
+}
